@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gas Dispersion Calculator</title>
+<meta name="description" content="Screening calculator for continuous passive gas releases: Gaussian plume with Pasquill-Gifford stability and Briggs dispersion coefficients.">
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --ink:#1b2430; --muted:#5b6675; --line:#d9dee5;
+  --accent:#0b6bcb; --warn-bg:#fff4d6; --warn-ink:#6b4e00; --err-bg:#fde2e1; --err-ink:#8a1c17;
+  --c1:#d1342b; --c2:#e07b00; --c3:#c9a400; --c4:#7a3fc2; --grid:#e6e9ee;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#11151b; --panel:#1a2028; --ink:#e6ebf1; --muted:#9aa6b4; --line:#2c3540;
+    --accent:#5aa7f0; --warn-bg:#3a3014; --warn-ink:#f2d58a; --err-bg:#3d1a19; --err-ink:#f5a9a5;
+    --c1:#ff6b61; --c2:#ffa34d; --c3:#ead45a; --c4:#b48cf0; --grid:#26303b;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#11151b; --panel:#1a2028; --ink:#e6ebf1; --muted:#9aa6b4; --line:#2c3540;
+  --accent:#5aa7f0; --warn-bg:#3a3014; --warn-ink:#f2d58a; --err-bg:#3d1a19; --err-ink:#f5a9a5;
+  --c1:#ff6b61; --c2:#ffa34d; --c3:#ead45a; --c4:#b48cf0; --grid:#26303b;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:18px 16px 8px;max-width:1200px;margin:0 auto}
+h1{font-size:22px;margin:0 0 4px}
+header p{margin:0;color:var(--muted);font-size:14px}
+main{max-width:1200px;margin:0 auto;padding:8px 16px 32px;display:grid;grid-template-columns:340px 1fr;gap:16px}
+@media (max-width:860px){main{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.panel h2{font-size:15px;margin:0 0 10px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+fieldset{border:0;padding:0;margin:0 0 14px}
+legend{font-weight:600;margin-bottom:6px;padding:0}
+label{display:block;font-size:13px;color:var(--muted);margin:6px 0 2px}
+input,select{width:100%;padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg{display:flex;gap:4px;margin:4px 0}
+.seg label{flex:1;margin:0;text-align:center;border:1px solid var(--line);border-radius:6px;padding:6px;cursor:pointer;color:var(--ink);font-size:13px}
+.seg input{position:absolute;opacity:0;width:1px;height:1px}
+.seg label:focus-within{outline:2px solid var(--accent)}
+.seg input:checked+span{font-weight:700;color:var(--accent)}
+.hidden{display:none}
+.note{font-size:12px;color:var(--muted);margin-top:4px}
+button{font:inherit;padding:8px 12px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;width:100%}
+.out{display:flex;flex-direction:column;gap:16px;min-width:0}
+.msg{border-radius:8px;padding:10px 12px;font-size:14px;margin:0}
+.msg.err{background:var(--err-bg);color:var(--err-ink)}
+.msg.warn{background:var(--warn-bg);color:var(--warn-ink)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{border:1px solid var(--line);border-radius:8px;padding:10px}
+.kpi .v{font-size:20px;font-weight:700}
+.kpi .k{font-size:12px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-size:12px;color:var(--muted);font-weight:600}
+.tablewrap{overflow-x:auto}
+.swatch{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:middle}
+canvas{width:100%;height:320px;display:block}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+footer{max-width:1200px;margin:0 auto;padding:0 16px 32px;color:var(--muted);font-size:12px}
+@media print{main{grid-template-columns:1fr}.inputs,.actions,#themeBtn{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
+    <div>
+      <h1>Gas Dispersion Calculator</h1>
+      <p>Continuous passive gas release, Gaussian plume (Pasquill-Gifford / Briggs). Screening use only.</p>
+    </div>
+    <button id="themeBtn" type="button" aria-label="Toggle light or dark theme">Theme</button>
+  </div>
+</header>
+
+<main>
+  <section class="panel inputs" aria-label="Inputs">
+    <h2>Inputs</h2>
+    <form id="form" novalidate>
+      <fieldset>
+        <legend>Material</legend>
+        <label for="mat">Gas</label>
+        <select id="mat"></select>
+        <div class="row">
+          <div><label for="mw">Mol. weight (g/mol)</label><input id="mw" type="number" step="any"></div>
+          <div><label for="lfl">LFL (vol %)</label><input id="lfl" type="number" step="any"></div>
+        </div>
+        <div class="row">
+          <div><label for="tox">Toxic endpoint (ppm)</label><input id="tox" type="number" step="any" placeholder="none"></div>
+          <div><label for="custom">Custom endpoint (ppm)</label><input id="custom" type="number" step="any" placeholder="optional"></div>
+        </div>
+        <div class="note" id="matNote"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Source term</legend>
+        <div class="seg" role="radiogroup">
+          <label><input type="radio" name="srcMode" value="rate" checked><span>Release rate</span></label>
+          <label><input type="radio" name="srcMode" value="hole"><span>Hole size</span></label>
+        </div>
+        <div id="rateBox">
+          <label for="q">Release rate (kg/s)</label><input id="q" type="number" step="any" value="1">
+        </div>
+        <div id="holeBox" class="hidden">
+          <div class="row">
+            <div><label for="p">Pressure (barg)</label><input id="p" type="number" step="any" value="10"></div>
+            <div><label for="d">Hole diameter (mm)</label><input id="d" type="number" step="any" value="10"></div>
+          </div>
+          <div class="row">
+            <div><label for="tg">Gas temperature (°C)</label><input id="tg" type="number" step="any" value="30"></div>
+            <div><label for="gam">Cp/Cv (γ)</label><input id="gam" type="number" step="any" value="1.3"></div>
+          </div>
+          <label for="cd">Discharge coefficient Cd</label><input id="cd" type="number" step="any" value="0.85">
+          <div class="note" id="holeOut"></div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Weather</legend>
+        <div class="row">
+          <div><label for="u">Wind speed at 10 m (m/s)</label><input id="u" type="number" step="any" value="3.7"></div>
+          <div><label for="stab">Stability class</label>
+            <select id="stab">
+              <option value="A">A – very unstable</option><option value="B">B – unstable</option>
+              <option value="C">C – slightly unstable</option><option value="D" selected>D – neutral</option>
+              <option value="E">E – slightly stable</option><option value="F">F – stable</option>
+            </select></div>
+        </div>
+        <div class="row">
+          <div><label for="ta">Ambient temp. (°C)</label><input id="ta" type="number" step="any" value="25"></div>
+          <div><label for="terr">Terrain</label>
+            <select id="terr"><option value="rural">Rural / open sea</option><option value="urban">Urban / congested</option></select></div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Geometry</legend>
+        <div class="note">For a ground-level release use receptor height 0 m (ground centreline). Set the receptor height to check an elevated target, such as an HVAC intake.</div>
+        <div class="row">
+          <div><label for="h">Release height (m)</label><input id="h" type="number" step="any" value="0"></div>
+          <div><label for="z">Receptor height (m)</label><input id="z" type="number" step="any" value="0"></div>
+        </div>
+      </fieldset>
+
+      <button class="primary" type="submit">Calculate</button>
+    </form>
+  </section>
+
+  <section class="out" aria-live="polite">
+    <div id="msgs"></div>
+
+    <div class="panel">
+      <h2>Results</h2>
+      <div class="kpis" id="kpis"></div>
+      <div class="tablewrap" style="margin-top:12px">
+        <table>
+          <thead><tr><th>Endpoint</th><th>ppm</th><th>mg/m³</th><th>Max distance (m)</th><th>Starts at (m)</th><th>Max width (m)</th></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div class="actions" style="margin-top:12px">
+        <button type="button" id="csvBtn">Download CSV</button>
+        <button type="button" id="printBtn">Print</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Centreline concentration vs distance</h2>
+      <canvas id="chart" role="img" aria-label="Centreline concentration against downwind distance"></canvas>
+    </div>
+
+    <div class="panel">
+      <h2>Plan view (wind left to right)</h2>
+      <canvas id="plan" role="img" aria-label="Plan view of hazard footprints"></canvas>
+      <div class="note">Footprints are at the receptor height. Crosswind and downwind axes use the same scale.</div>
+    </div>
+
+    <div class="panel">
+      <h2>Sensitivity: stability class</h2>
+      <div class="tablewrap">
+        <table>
+          <thead id="sensHead"></thead>
+          <tbody id="sensBody"></tbody>
+        </table>
+      </div>
+      <div class="note">Same release and wind speed; distances in metres. Grey rows are physically unlikely wind/stability combinations.</div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  Method: Gaussian plume with ground reflection; Briggs (1973) σy/σz; 10 m wind for releases up to 10 m, power-law profile above (EPA ISC3 exponents); ideal-gas orifice flow (Crowl &amp; Louvar Ch. 4).
+  Assumes a continuous, neutrally buoyant release on flat terrain, steady wind ≥ 1 m/s and 10-minute averaging, with no jet momentum or dense-gas effects.
+  Distances below about 100 m and above 10 km are outside the range the dispersion coefficients were derived from.
+  This tool is for screening and training only. Use a validated package (e.g. DNV PHAST) for design and safety studies.
+</footer>
+
+<script src="dispersion.js"></script>
+<script>
+(function () {
+  'use strict';
+  const D = window.Dispersion;
+  const $ = (id) => document.getElementById(id);
+
+  // Typical property values; verify against the project data sheet.
+  const MATERIALS = [
+    { name: 'Methane',             mw: 16.04, lfl: 5.0,  tox: null },
+    { name: 'Natural gas (typical)', mw: 18.5, lfl: 4.6, tox: null },
+    { name: 'Ethane',              mw: 30.07, lfl: 3.0,  tox: null },
+    { name: 'Propane',             mw: 44.10, lfl: 2.1,  tox: null },
+    { name: 'Hydrogen',            mw: 2.016, lfl: 4.0,  tox: null },
+    { name: 'Hydrogen sulphide',   mw: 34.08, lfl: 4.0,  tox: 100,  toxName: 'IDLH' },
+    { name: 'Ammonia',             mw: 17.03, lfl: 15.0, tox: 300,  toxName: 'IDLH' },
+    { name: 'Carbon monoxide',     mw: 28.01, lfl: 12.5, tox: 1200, toxName: 'IDLH' },
+    { name: 'Chlorine',            mw: 70.90, lfl: null, tox: 10,   toxName: 'IDLH' },
+    { name: 'Custom',              mw: 20,    lfl: 4.0,  tox: null }
+  ];
+  const COLORS = ['--c1', '--c2', '--c3', '--c4', '--accent'];
+  let last = null;
+
+  // ---------- helpers ----------
+  function num(id) { const v = $(id).value.trim(); return v === '' ? NaN : Number(v); }
+  function optNum(id) { const v = $(id).value.trim(); return v === '' ? null : Number(v); }
+  function fmt(x, digits) {
+    if (x === null || x === undefined || !Number.isFinite(x)) return '–';
+    const a = Math.abs(x);
+    if (a !== 0 && (a >= 1e6 || a < 1e-3)) return x.toExponential(2);
+    if (digits === undefined) digits = a >= 100 ? 0 : a >= 10 ? 1 : a >= 1 ? 2 : 3;
+    return x.toFixed(digits);
+  }
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  function el(tag, text, cls) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; }
+
+  // ---------- material ----------
+  MATERIALS.forEach((m, i) => { const o = el('option', m.name); o.value = i; $('mat').appendChild(o); });
+  function applyMaterial() {
+    const m = MATERIALS[Number($('mat').value)];
+    $('mw').value = m.mw;
+    $('lfl').value = m.lfl === null ? '' : m.lfl;
+    $('tox').value = m.tox === null ? '' : m.tox;
+    $('matNote').textContent = m.name === 'Custom' ? 'Enter your own properties.'
+      : 'Typical values' + (m.toxName ? '; toxic endpoint = ' + m.toxName : '') + '. Check against the project data sheet.';
+  }
+  $('mat').addEventListener('change', applyMaterial);
+  applyMaterial();
+
+  // ---------- source mode ----------
+  function srcMode() { return document.querySelector('input[name="srcMode"]:checked').value; }
+  document.querySelectorAll('input[name="srcMode"]').forEach((r) => r.addEventListener('change', () => {
+    $('rateBox').classList.toggle('hidden', srcMode() !== 'rate');
+    $('holeBox').classList.toggle('hidden', srcMode() !== 'hole');
+  }));
+
+  // ---------- endpoints ----------
+  function endpoints(mw, T) {
+    const list = [];
+    const lfl = optNum('lfl');
+    if (lfl !== null && lfl > 0) {
+      list.push({ name: 'LFL', ppm: lfl * 1e4 });
+      list.push({ name: '50% LFL', ppm: lfl * 0.5e4 });
+      list.push({ name: '20% LFL', ppm: lfl * 0.2e4 });
+    }
+    const tox = optNum('tox');
+    if (tox !== null && tox > 0) list.push({ name: 'Toxic endpoint', ppm: tox });
+    const cus = optNum('custom');
+    if (cus !== null && cus > 0) list.push({ name: 'Custom', ppm: cus });
+    list.forEach((e, i) => { e.c = D.ppmToKgm3(e.ppm, mw, T); e.mg = e.c * 1e6; e.color = css(COLORS[i % COLORS.length]); });
+    return list;
+  }
+
+  // ---------- calculation ----------
+  function run() {
+    const msgs = $('msgs'); msgs.replaceChildren();
+    const T = num('ta') + 273.15;
+    const s = {
+      MW: num('mw'), T, u10: num('u'), stab: $('stab').value, terrain: $('terr').value,
+      H: num('h'), z: num('z'), Q: NaN
+    };
+    let holeInfo = null;
+    $('holeOut').textContent = '';
+    if (srcMode() === 'rate') {
+      s.Q = num('q');
+    } else {
+      const P = num('p'), d = num('d'), tg = num('tg'), gam = num('gam'), cd = num('cd');
+      const bad = [P, d, tg, gam, cd].some((v) => !Number.isFinite(v)) || P <= 0 || d <= 0 || gam <= 1 || cd <= 0 || cd > 1 || tg <= -273.15;
+      if (bad) {
+        showErrors(['Hole-size inputs: pressure and hole diameter must be positive, γ above 1, Cd between 0 and 1.']);
+        return;
+      }
+      holeInfo = D.gasDischarge({ P0: P * 1e5 + D.P_ATM, T0: tg + 273.15, d: d / 1000, MW: s.MW, gamma: gam, Cd: cd });
+      s.Q = holeInfo.m; s.Tgas = tg + 273.15;
+      $('holeOut').textContent = 'Release rate ' + fmt(holeInfo.m, 3) + ' kg/s (' + (holeInfo.choked ? 'choked' : 'subsonic') + ' flow).';
+    }
+    const errs = D.validate(s);
+    const eps = errs.length ? [] : endpoints(s.MW, T);
+    if (!errs.length && !eps.length) errs.push('Enter at least one endpoint: LFL, toxic or custom concentration.');
+    if (errs.length) { showErrors(errs); return; }
+    D.warnings(s).forEach((w) => msgs.appendChild(el('p', w, 'msg warn')));
+
+    eps.forEach((e) => { e.res = D.contour(s, e.c, s.z); });
+    last = { s, eps, holeInfo };
+    renderKpis(s, holeInfo);
+    renderTable(eps);
+    drawChart(s, eps);
+    drawPlan(eps);
+    renderSens(s, eps);
+  }
+
+  function showErrors(errs) {
+    const msgs = $('msgs'); msgs.replaceChildren();
+    errs.forEach((e) => msgs.appendChild(el('p', e, 'msg err')));
+    $('kpis').replaceChildren(); $('tbody').replaceChildren(); $('sensBody').replaceChildren(); $('sensHead').replaceChildren();
+    clearCanvas($('chart')); clearCanvas($('plan'));
+    last = null;
+  }
+
+  function renderKpis(s, holeInfo) {
+    const k = $('kpis'); k.replaceChildren();
+    const add = (v, label) => { const d = el('div', undefined, 'kpi'); d.appendChild(el('div', v, 'v')); d.appendChild(el('div', label, 'k')); k.appendChild(d); };
+    add(fmt(s.Q, 3) + ' kg/s', holeInfo ? 'Release rate (' + (holeInfo.choked ? 'choked' : 'subsonic') + ')' : 'Release rate');
+    add(fmt(D.windAtHeight(s.u10, s.H, s.stab, s.terrain), 2) + ' m/s', 'Wind at release height');
+    add(s.stab + ' / ' + (s.terrain === 'urban' ? 'urban' : 'rural'), 'Stability / terrain');
+    add(fmt(s.H, 1) + ' → ' + fmt(s.z, 1) + ' m', 'Release → receptor height');
+  }
+
+  function renderTable(eps) {
+    const tb = $('tbody'); tb.replaceChildren();
+    eps.forEach((e) => {
+      const tr = el('tr');
+      const td0 = el('td'); const sw = el('span', undefined, 'swatch'); sw.style.background = e.color; td0.appendChild(sw); td0.appendChild(document.createTextNode(e.name)); tr.appendChild(td0);
+      tr.appendChild(el('td', fmt(e.ppm, 0)));
+      tr.appendChild(el('td', fmt(e.mg)));
+      const r = e.res;
+      tr.appendChild(el('td', r.reached ? (r.atLimit ? '> ' + fmt(D.X_MAX, 0) : fmt(r.xFar, 0)) : 'not reached'));
+      tr.appendChild(el('td', r.reached ? (r.xNear <= D.X_MIN * 1.0001 ? 'source' : fmt(r.xNear, 0)) : '–'));
+      tr.appendChild(el('td', r.reached ? fmt(2 * r.maxHalfWidth, 0) : '–'));
+      tb.appendChild(tr);
+    });
+  }
+
+  function renderSens(s, eps) {
+    const head = $('sensHead'), body = $('sensBody');
+    head.replaceChildren(); body.replaceChildren();
+    const hr = el('tr'); hr.appendChild(el('th', 'Stability'));
+    eps.forEach((e) => hr.appendChild(el('th', e.name)));
+    head.appendChild(hr);
+    D.CLASSES.forEach((c) => {
+      const t = Object.assign({}, s, { stab: c });
+      const tr = el('tr');
+      const odd = ((c === 'A' || c === 'B') && s.u10 > 6) || ((c === 'E' || c === 'F') && s.u10 > 5);
+      if (odd) tr.style.color = css('--muted');
+      const lab = el('td', c + (c === s.stab ? ' (selected)' : ''));
+      if (c === s.stab) lab.style.fontWeight = '700';
+      tr.appendChild(lab);
+      eps.forEach((e) => {
+        const r = D.contour(t, e.c, s.z);
+        tr.appendChild(el('td', r.reached ? (r.atLimit ? '> ' + fmt(D.X_MAX, 0) : fmt(r.xFar, 0)) : '–'));
+      });
+      body.appendChild(tr);
+    });
+  }
+
+  // ---------- canvas ----------
+  function setup(cv) {
+    const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    cv.width = Math.max(1, Math.round(r.width * dpr)); cv.height = Math.max(1, Math.round(r.height * dpr));
+    const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, r.width, r.height);
+    return { ctx, W: r.width, H: r.height };
+  }
+  function clearCanvas(cv) { setup(cv); }
+  function niceLogTicks(lo, hi) { const t = []; for (let p = Math.floor(Math.log10(lo)); p <= Math.ceil(Math.log10(hi)); p++) t.push(Math.pow(10, p)); return t.filter((v) => v >= lo * 0.999 && v <= hi * 1.001); }
+
+  function drawChart(s, eps) {
+    const { ctx, W, H } = setup($('chart'));
+    const prof = D.centreline(s, s.z, 300).filter((p) => p.c > 0);
+    const ppm = prof.map((p) => ({ x: p.x, y: D.kgm3ToPpm(p.c, s.MW, s.T) }));
+    const minTh = Math.min.apply(null, eps.map((e) => e.ppm));
+    const maxY = Math.max.apply(null, ppm.map((p) => p.y).concat(eps.map((e) => e.ppm)));
+    const y1 = Math.pow(10, Math.ceil(Math.log10(maxY)));
+    const y0 = Math.max(Math.pow(10, Math.floor(Math.log10(minTh)) - 2), y1 / 1e8);
+    const farthest = Math.max.apply(null, eps.map((e) => e.res.reached ? e.res.xFar : 0));
+    const x0 = 1, x1 = Math.min(D.X_MAX, Math.pow(10, Math.ceil(Math.log10(Math.max(farthest * 3, 100)))));
+    const L = 62, R = 22, T = 10, B = 34;
+    const X = (x) => L + (Math.log10(x) - Math.log10(x0)) / (Math.log10(x1) - Math.log10(x0)) * (W - L - R);
+    const Y = (y) => T + (1 - (Math.log10(y) - Math.log10(y0)) / (Math.log10(y1) - Math.log10(y0))) * (H - T - B);
+    ctx.font = '12px system-ui, sans-serif'; ctx.lineWidth = 1;
+    ctx.strokeStyle = css('--grid'); ctx.fillStyle = css('--muted');
+    niceLogTicks(x0, x1).forEach((t) => { ctx.beginPath(); ctx.moveTo(X(t), T); ctx.lineTo(X(t), H - B); ctx.stroke(); ctx.textAlign = 'center'; ctx.fillText(fmt(t, 0), X(t), H - B + 15); });
+    niceLogTicks(y0, y1).forEach((t) => { ctx.beginPath(); ctx.moveTo(L, Y(t)); ctx.lineTo(W - R, Y(t)); ctx.stroke(); ctx.textAlign = 'right'; ctx.fillText(t >= 1e5 || t < 1 ? '1e' + Math.round(Math.log10(t)) : String(t), L - 6, Y(t) + 4); });
+    ctx.textAlign = 'center'; ctx.fillText('Downwind distance (m)', L + (W - L - R) / 2, H - 4);
+    ctx.save(); ctx.translate(11, T + (H - T - B) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('Concentration (ppm)', 0, 0); ctx.restore();
+    eps.forEach((e) => { ctx.strokeStyle = e.color; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(L, Y(e.ppm)); ctx.lineTo(W - R, Y(e.ppm)); ctx.stroke(); });
+    ctx.setLineDash([]);
+    ctx.strokeStyle = css('--accent'); ctx.lineWidth = 2; ctx.beginPath();
+    let started = false;
+    ppm.forEach((p) => { if (p.x > x1 || p.y < y0) return; const px = X(p.x), py = Y(Math.min(p.y, y1)); if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py); });
+    ctx.stroke();
+  }
+
+  function drawPlan(eps) {
+    const { ctx, W, H } = setup($('plan'));
+    const reached = eps.filter((e) => e.res.reached && e.res.points.length);
+    ctx.font = '12px system-ui, sans-serif'; ctx.fillStyle = css('--muted');
+    if (!reached.length) { ctx.textAlign = 'center'; ctx.fillText('No endpoint is reached at the receptor height.', W / 2, H / 2); return; }
+    const xmax = Math.max.apply(null, reached.map((e) => e.res.xFar));
+    const ymax = Math.max.apply(null, reached.map((e) => e.res.maxHalfWidth));
+    const pad = 30, L = 40;
+    const scale = Math.min((W - L - pad) / (xmax * 1.05), (H / 2 - pad) / (ymax * 1.1 || 1));
+    const X = (x) => L + x * scale, Y = (y) => H / 2 - y * scale;
+    // axes
+    ctx.strokeStyle = css('--grid'); ctx.beginPath(); ctx.moveTo(L, H / 2); ctx.lineTo(W - 8, H / 2); ctx.stroke();
+    const step = Math.pow(10, Math.floor(Math.log10(xmax / 2))) * (xmax / Math.pow(10, Math.floor(Math.log10(xmax))) > 5 ? 2 : 1);
+    ctx.textAlign = 'center';
+    for (let x = 0; x <= xmax * 1.05; x += step) { ctx.beginPath(); ctx.moveTo(X(x), H / 2 - 4); ctx.lineTo(X(x), H / 2 + 4); ctx.stroke(); ctx.fillText(fmt(x, 0), X(x), H - 8); }
+    ctx.textAlign = 'right'; ctx.fillText('distance downwind (m)', W - 8, H - 24); ctx.textAlign = 'center';
+    // footprints, largest first
+    reached.slice().sort((a, b) => b.res.xFar - a.res.xFar).forEach((e) => {
+      const pts = e.res.points;
+      ctx.beginPath(); ctx.moveTo(X(0), Y(0));
+      pts.forEach((p) => ctx.lineTo(X(p[0]), Y(p[1])));
+      for (let i = pts.length - 1; i >= 0; i--) ctx.lineTo(X(pts[i][0]), Y(-pts[i][1]));
+      ctx.closePath();
+      ctx.globalAlpha = 0.25; ctx.fillStyle = e.color; ctx.fill();
+      ctx.globalAlpha = 1; ctx.strokeStyle = e.color; ctx.lineWidth = 1.5; ctx.stroke();
+    });
+    // source marker
+    ctx.fillStyle = css('--ink'); ctx.beginPath(); ctx.arc(X(0), Y(0), 4, 0, 2 * Math.PI); ctx.fill();
+    ctx.textAlign = 'left'; ctx.fillText('source', X(0) + 6, Y(0) - 8);
+  }
+
+  // ---------- CSV / print ----------
+  $('csvBtn').addEventListener('click', () => {
+    if (!last) return;
+    const s = last.s;
+    const q = (v) => '"' + String(v).replace(/"/g, '""') + '"';
+    const lines = [
+      ['Gas Dispersion Calculator - continuous Gaussian plume'].map(q).join(','),
+      ['Material', $('mat').selectedOptions[0].textContent].map(q).join(','),
+      ['MW g/mol', s.MW].join(','), ['Release rate kg/s', s.Q].join(','),
+      ['Wind at 10 m m/s', s.u10].join(','), ['Stability', s.stab].join(','), ['Terrain', s.terrain].join(','),
+      ['Ambient K', s.T].join(','), ['Release height m', s.H].join(','), ['Receptor height m', s.z].join(','), '',
+      ['Endpoint', 'ppm', 'mg/m3', 'Max distance m', 'Starts at m', 'Max width m'].map(q).join(',')
+    ];
+    last.eps.forEach((e) => {
+      const r = e.res;
+      lines.push([q(e.name), e.ppm, e.mg.toPrecision(5), r.reached ? r.xFar.toFixed(1) : '', r.reached ? r.xNear.toFixed(1) : '', r.reached ? (2 * r.maxHalfWidth).toFixed(1) : ''].join(','));
+    });
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'dispersion_results.csv'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  $('printBtn').addEventListener('click', () => window.print());
+
+  // ---------- theme ----------
+  $('themeBtn').addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-theme');
+    const dark = cur ? cur === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.setAttribute('data-theme', dark ? 'light' : 'dark');
+    try { localStorage.setItem('gd-theme', dark ? 'light' : 'dark'); } catch (e) { /* storage unavailable */ }
+    if (last) { drawChart(last.s, last.eps.map((e, i) => Object.assign(e, { color: css(COLORS[i % COLORS.length]) }))); drawPlan(last.eps); renderTable(last.eps); }
+  });
+  try { const t = localStorage.getItem('gd-theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) { /* ignore */ }
+
+  $('form').addEventListener('submit', (ev) => { ev.preventDefault(); run(); });
+  let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (last) { drawChart(last.s, last.eps); drawPlan(last.eps); } }, 150); });
+  run();
+})();
+</script>
+</body>
+</html>
