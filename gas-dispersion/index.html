@@ -62,6 +62,15 @@ th{font-size:12px;color:var(--muted);font-weight:600}
 .swatch{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:middle}
 canvas{width:100%;height:320px;display:block}
 .actions{display:flex;gap:8px;flex-wrap:wrap}
+table.mix{margin-top:8px;font-size:13px}
+table.mix th,table.mix td{padding:3px 2px;border:0;text-align:left}
+table.mix td:nth-child(2){width:78px}
+table.mix td:nth-child(3){width:30px;text-align:right}
+table.mix select,table.mix input{padding:5px 6px;font-size:13px}
+table.mix button{padding:3px 8px;font-size:13px}
+.mixfoot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;font-size:13px}
+.mixfoot button{padding:5px 10px;font-size:13px}
+.bad{color:var(--err-ink);font-weight:600}
 footer{max-width:1200px;margin:0 auto;padding:0 16px 32px;color:var(--muted);font-size:12px}
 @media print{main{grid-template-columns:1fr}.inputs,.actions,#themeBtn{display:none}}
 </style>
@@ -83,8 +92,18 @@ footer{max-width:1200px;margin:0 auto;padding:0 16px 32px;color:var(--muted);fon
     <form id="form" novalidate>
       <fieldset>
         <legend>Material</legend>
-        <label for="mat">Gas</label>
+        <label for="mat">Gas or mixture</label>
         <select id="mat"></select>
+        <div id="mixBox" class="hidden">
+          <table class="mix" aria-label="Mixture composition">
+            <thead><tr><th>Component</th><th>mol %</th><th></th></tr></thead>
+            <tbody id="mixBody"></tbody>
+          </table>
+          <div class="mixfoot">
+            <button type="button" id="mixAdd">+ Add component</button>
+            <span id="mixSum"></span>
+          </div>
+        </div>
         <div class="row">
           <div><label for="mw">Mol. weight (g/mol)</label><input id="mw" type="number" step="any"></div>
           <div><label for="lfl">LFL (vol %)</label><input id="lfl" type="number" step="any"></div>
@@ -206,18 +225,15 @@ footer{max-width:1200px;margin:0 auto;padding:0 16px 32px;color:var(--muted);fon
   const D = window.Dispersion;
   const $ = (id) => document.getElementById(id);
 
-  // Typical property values; verify against the project data sheet.
-  const MATERIALS = [
-    { name: 'Methane',             mw: 16.04, lfl: 5.0,  tox: null },
-    { name: 'Natural gas (typical)', mw: 18.5, lfl: 4.6, tox: null },
-    { name: 'Ethane',              mw: 30.07, lfl: 3.0,  tox: null },
-    { name: 'Propane',             mw: 44.10, lfl: 2.1,  tox: null },
-    { name: 'Hydrogen',            mw: 2.016, lfl: 4.0,  tox: null },
-    { name: 'Hydrogen sulphide',   mw: 34.08, lfl: 4.0,  tox: 100,  toxName: 'IDLH' },
-    { name: 'Ammonia',             mw: 17.03, lfl: 15.0, tox: 300,  toxName: 'IDLH' },
-    { name: 'Carbon monoxide',     mw: 28.01, lfl: 12.5, tox: 1200, toxName: 'IDLH' },
-    { name: 'Chlorine',            mw: 70.90, lfl: null, tox: 10,   toxName: 'IDLH' },
-    { name: 'Custom',              mw: 20,    lfl: 4.0,  tox: null }
+  // Mixture presets (mol %). Generic, illustrative compositions; replace with project data.
+  const MIXES = [
+    { name: 'Natural gas (lean)', comp: [['methane', 92], ['ethane', 4], ['propane', 1], ['nitrogen', 2], ['co2', 1]] },
+    { name: 'Associated gas (rich)', comp: [['methane', 70], ['ethane', 12], ['propane', 8], ['ibutane', 2], ['nbutane', 3], ['ipentane', 1], ['npentane', 1], ['nhexane', 0.5], ['nitrogen', 1.5], ['co2', 1]] },
+    { name: 'Sour gas (2 % H₂S)', comp: [['methane', 85], ['ethane', 6], ['propane', 2], ['co2', 4], ['h2s', 2], ['nitrogen', 1]] },
+    { name: 'LPG (propane / butane)', comp: [['propane', 60], ['propylene', 5], ['ibutane', 15], ['nbutane', 20]] },
+    { name: 'Refinery fuel gas', comp: [['hydrogen', 30], ['methane', 35], ['ethane', 10], ['ethylene', 6], ['propane', 6], ['propylene', 5], ['nbutane', 3], ['nitrogen', 5]] },
+    { name: 'Cracked gas / light ends (C₂=, C₃=)', comp: [['hydrogen', 15], ['methane', 25], ['ethane', 5], ['ethylene', 30], ['propane', 3], ['propylene', 15], ['butadiene', 3], ['butene1', 4]] },
+    { name: 'Custom mixture', comp: [['methane', 100]] }
   ];
   const COLORS = ['--c1', '--c2', '--c3', '--c4', '--accent'];
   let last = null;
@@ -236,15 +252,90 @@ footer{max-width:1200px;margin:0 auto;padding:0 16px 32px;color:var(--muted);fon
   function el(tag, text, cls) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; }
 
   // ---------- material ----------
-  MATERIALS.forEach((m, i) => { const o = el('option', m.name); o.value = i; $('mat').appendChild(o); });
-  function applyMaterial() {
-    const m = MATERIALS[Number($('mat').value)];
-    $('mw').value = m.mw;
-    $('lfl').value = m.lfl === null ? '' : m.lfl;
-    $('tox').value = m.tox === null ? '' : m.tox;
-    $('matNote').textContent = m.name === 'Custom' ? 'Enter your own properties.'
-      : 'Typical values' + (m.toxName ? '; toxic endpoint = ' + m.toxName : '') + '. Check against the project data sheet.';
+  const C = D.COMPONENTS;
+  const groups = {};
+  Object.keys(C).forEach((id) => { (groups[C[id].group] = groups[C[id].group] || []).push(id); });
+  function componentOptions(sel, selected) {
+    Object.keys(groups).forEach((g) => {
+      const og = document.createElement('optgroup'); og.label = g;
+      groups[g].forEach((id) => { const o = el('option', C[id].name); o.value = id; if (id === selected) o.selected = true; og.appendChild(o); });
+      sel.appendChild(og);
+    });
   }
+  (function buildMaterialList() {
+    const sel = $('mat');
+    Object.keys(groups).forEach((g) => {
+      const og = document.createElement('optgroup'); og.label = 'Pure – ' + g;
+      groups[g].forEach((id) => { const o = el('option', C[id].name); o.value = 'c:' + id; og.appendChild(o); });
+      sel.appendChild(og);
+    });
+    const om = document.createElement('optgroup'); om.label = 'Mixtures';
+    MIXES.forEach((m, i) => { const o = el('option', m.name); o.value = 'm:' + i; om.appendChild(o); });
+    sel.appendChild(om);
+    const ou = document.createElement('optgroup'); ou.label = 'Other';
+    const oc = el('option', 'Custom (enter properties)'); oc.value = 'custom'; ou.appendChild(oc);
+    sel.appendChild(ou);
+  })();
+
+  function setProps(mw, lfl, tox, gamma) {
+    $('mw').value = Number(mw.toFixed(3));
+    $('lfl').value = lfl === null ? '' : Number(lfl.toFixed(3));
+    $('tox').value = tox === null ? '' : (tox >= 100 ? Math.round(tox) : Number(tox.toPrecision(4)));
+    if (gamma) $('gam').value = Number(gamma.toFixed(3));
+  }
+
+  function addMixRow(id, frac) {
+    const tr = el('tr');
+    const td1 = el('td'); const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Component'); componentOptions(sel, id); td1.appendChild(sel);
+    const td2 = el('td'); const inp = document.createElement('input'); inp.type = 'number'; inp.step = 'any'; inp.min = '0'; inp.value = frac; inp.setAttribute('aria-label', 'Mole percent'); td2.appendChild(inp);
+    const td3 = el('td'); const rm = el('button', '×'); rm.type = 'button'; rm.setAttribute('aria-label', 'Remove component');
+    rm.addEventListener('click', () => { tr.remove(); updateMixture(); });
+    td3.appendChild(rm);
+    tr.append(td1, td2, td3);
+    sel.addEventListener('change', updateMixture); inp.addEventListener('input', updateMixture);
+    $('mixBody').appendChild(tr);
+  }
+
+  function readMixture() {
+    return Array.from($('mixBody').querySelectorAll('tr')).map((tr) => ({
+      id: tr.querySelector('select').value,
+      frac: Number(tr.querySelector('input').value)
+    }));
+  }
+
+  function updateMixture() {
+    const comp = readMixture();
+    const sum = comp.reduce((a, r) => a + (Number.isFinite(r.frac) && r.frac > 0 ? r.frac : 0), 0);
+    const ms = $('mixSum'); ms.replaceChildren();
+    const sumSpan = el('span', 'Total ' + fmt(sum, 2) + ' mol %');
+    if (Math.abs(sum - 100) > 0.5) { sumSpan.className = 'bad'; sumSpan.textContent += ' (normalised to 100)'; }
+    ms.appendChild(sumSpan);
+    const m = D.mixture(comp);
+    if (!m) { $('matNote').textContent = 'Enter at least one component with a positive mol %.'; return; }
+    setProps(m.mw, m.lfl, m.tox, m.gamma);
+    $('matNote').textContent = 'Mixture: MW ' + fmt(m.mw, 2) + ', γ ' + fmt(m.gamma, 3) +
+      ', LFL ' + (m.lfl === null ? 'not flammable' : fmt(m.lfl, 2) + ' vol % (Le Chatelier, inerts as diluent)') +
+      (m.tox !== null ? '. Toxic endpoint ' + fmt(m.tox, 0) + ' ppm of mixture, set by ' + m.toxBy : '') + '.';
+  }
+
+  function applyMaterial() {
+    const v = $('mat').value;
+    const isMix = v.startsWith('m:');
+    $('mixBox').classList.toggle('hidden', !isMix);
+    ['mw', 'lfl', 'tox'].forEach((id) => { $(id).readOnly = isMix; });
+    if (v.startsWith('c:')) {
+      const c = C[v.slice(2)];
+      setProps(c.mw, c.lfl, c.tox || null, c.cp / (c.cp - D.R));
+      $('matNote').textContent = 'Typical values' + (c.tox ? '; toxic endpoint = ' + c.toxName : '') + '. Check against the project data sheet.';
+    } else if (isMix) {
+      $('mixBody').replaceChildren();
+      MIXES[Number(v.slice(2))].comp.forEach((r) => addMixRow(r[0], r[1]));
+      updateMixture();
+    } else {
+      $('matNote').textContent = 'Enter your own properties.';
+    }
+  }
+  $('mixAdd').addEventListener('click', () => { addMixRow('nitrogen', 0); updateMixture(); });
   $('mat').addEventListener('change', applyMaterial);
   applyMaterial();
 
@@ -441,6 +532,8 @@ footer{max-width:1200px;margin:0 auto;padding:0 16px 32px;color:var(--muted);fon
     const lines = [
       ['Gas Dispersion Calculator - continuous Gaussian plume'].map(q).join(','),
       ['Material', $('mat').selectedOptions[0].textContent].map(q).join(','),
+      ...($('mat').value.startsWith('m:') ? readMixture().filter((r) => r.frac > 0).map((r) => [q('  ' + C[r.id].name + ' mol %'), r.frac].join(',')) : []),
+      ['LFL vol %', $('lfl').value].join(','),
       ['MW g/mol', s.MW].join(','), ['Release rate kg/s', s.Q].join(','),
       ['Wind at 10 m m/s', s.u10].join(','), ['Stability', s.stab].join(','), ['Terrain', s.terrain].join(','),
       ['Ambient K', s.T].join(','), ['Release height m', s.H].join(','), ['Receptor height m', s.z].join(','), '',

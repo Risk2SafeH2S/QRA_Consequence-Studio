@@ -170,8 +170,75 @@
     return w;
   }
 
+  /* Pure-component data (typical literature values; verify for design use).
+   * mw g/mol; lfl vol % in air (null = not flammable); cp ideal-gas heat
+   * capacity at 25 °C, J/mol/K; tox = toxic endpoint (ppm) with its basis. */
+  const COMPONENTS = {
+    methane:    { name: 'Methane',            mw: 16.043,  lfl: 5.0,  cp: 35.7,  group: 'Paraffins' },
+    ethane:     { name: 'Ethane',             mw: 30.069,  lfl: 3.0,  cp: 52.5,  group: 'Paraffins' },
+    propane:    { name: 'Propane',            mw: 44.096,  lfl: 2.1,  cp: 73.6,  group: 'Paraffins' },
+    ibutane:    { name: 'i-Butane',           mw: 58.122,  lfl: 1.8,  cp: 96.8,  group: 'Paraffins' },
+    nbutane:    { name: 'n-Butane',           mw: 58.122,  lfl: 1.8,  cp: 98.5,  group: 'Paraffins' },
+    ipentane:   { name: 'i-Pentane',          mw: 72.149,  lfl: 1.4,  cp: 118.9, group: 'Paraffins' },
+    npentane:   { name: 'n-Pentane',          mw: 72.149,  lfl: 1.4,  cp: 120.1, group: 'Paraffins' },
+    nhexane:    { name: 'n-Hexane',           mw: 86.175,  lfl: 1.1,  cp: 143.1, group: 'Paraffins' },
+    nheptane:   { name: 'n-Heptane',          mw: 100.202, lfl: 1.05, cp: 165.9, group: 'Paraffins' },
+    noctane:    { name: 'n-Octane',           mw: 114.229, lfl: 0.95, cp: 188.9, group: 'Paraffins' },
+    nnonane:    { name: 'n-Nonane',           mw: 128.255, lfl: 0.8,  cp: 211.7, group: 'Paraffins' },
+    ndecane:    { name: 'n-Decane',           mw: 142.282, lfl: 0.75, cp: 233.1, group: 'Paraffins' },
+    ethylene:   { name: 'Ethylene',           mw: 28.054,  lfl: 2.7,  cp: 42.9,  group: 'Olefins & light ends' },
+    propylene:  { name: 'Propylene',          mw: 42.080,  lfl: 2.0,  cp: 64.3,  group: 'Olefins & light ends' },
+    butene1:    { name: '1-Butene',           mw: 56.107,  lfl: 1.6,  cp: 85.6,  group: 'Olefins & light ends' },
+    butadiene:  { name: '1,3-Butadiene',      mw: 54.091,  lfl: 2.0,  cp: 79.5,  group: 'Olefins & light ends', tox: 2000, toxName: 'IDLH' },
+    acetylene:  { name: 'Acetylene',          mw: 26.038,  lfl: 2.5,  cp: 44.0,  group: 'Olefins & light ends' },
+    benzene:    { name: 'Benzene (vapour)',   mw: 78.112,  lfl: 1.2,  cp: 82.4,  group: 'Olefins & light ends', tox: 500, toxName: 'IDLH' },
+    hydrogen:   { name: 'Hydrogen',           mw: 2.016,   lfl: 4.0,  cp: 28.8,  group: 'Other gases' },
+    co:         { name: 'Carbon monoxide',    mw: 28.010,  lfl: 12.5, cp: 29.1,  group: 'Other gases', tox: 1200, toxName: 'IDLH' },
+    h2s:        { name: 'Hydrogen sulphide',  mw: 34.081,  lfl: 4.0,  cp: 34.2,  group: 'Other gases', tox: 100,  toxName: 'IDLH' },
+    ammonia:    { name: 'Ammonia',            mw: 17.031,  lfl: 15.0, cp: 35.1,  group: 'Other gases', tox: 300,  toxName: 'IDLH' },
+    chlorine:   { name: 'Chlorine',           mw: 70.906,  lfl: null, cp: 33.9,  group: 'Other gases', tox: 10,   toxName: 'IDLH' },
+    so2:        { name: 'Sulphur dioxide',    mw: 64.066,  lfl: null, cp: 39.9,  group: 'Other gases', tox: 100,  toxName: 'IDLH' },
+    nitrogen:   { name: 'Nitrogen',           mw: 28.014,  lfl: null, cp: 29.1,  group: 'Inerts' },
+    co2:        { name: 'Carbon dioxide',     mw: 44.010,  lfl: null, cp: 37.1,  group: 'Inerts', tox: 40000, toxName: 'IDLH' },
+    water:      { name: 'Water vapour',       mw: 18.015,  lfl: null, cp: 33.6,  group: 'Inerts' }
+  };
+
+  /* Mixture properties from a composition [{ id, frac }] (any units; normalised).
+   *  - MW: mole-fraction average.
+   *  - gamma: from mole-averaged ideal-gas Cp, with Cv = Cp - R.
+   *  - LFL: Le Chatelier's rule over the combustible part, then divided by the
+   *    combustible fraction so that inerts act as diluents (screening approximation).
+   *  - Toxic endpoint: mixture concentration at which the first toxic component
+   *    reaches its own endpoint, i.e. min(endpoint_i / y_i). */
+  function mixture(comp) {
+    const rows = (comp || []).filter((r) => COMPONENTS[r.id] && Number.isFinite(r.frac) && r.frac > 0);
+    const total = rows.reduce((a, r) => a + r.frac, 0);
+    if (!rows.length || total <= 0) return null;
+    let mw = 0, cp = 0, fuel = 0, lcSum = 0;
+    let tox = null, toxBy = null;
+    rows.forEach((r) => {
+      const c = COMPONENTS[r.id], y = r.frac / total;
+      mw += y * c.mw; cp += y * c.cp;
+      if (c.lfl) { fuel += y; lcSum += y / c.lfl; }
+      if (c.tox) {
+        const t = c.tox / y;               // mixture ppm when this component hits its endpoint
+        if (tox === null || t < tox) { tox = t; toxBy = c.name + ' ' + (c.toxName || '') + ' ' + c.tox + ' ppm'; }
+      }
+    });
+    let lfl = null;
+    if (fuel > 0) {
+      const lflFuel = fuel / lcSum;        // Le Chatelier on the combustible-only basis (vol %)
+      lfl = lflFuel / fuel;                // expressed per mixture volume
+      if (lfl >= 100) lfl = null;          // too diluted to be flammable in air (screening)
+    }
+    return {
+      mw, gamma: cp / (cp - R), lfl, tox: tox !== null && tox < 1e6 ? tox : null, toxBy,
+      fuelFraction: fuel, total
+    };
+  }
+
   const api = {
-    R, P_ATM, CLASSES, WIND_EXP, X_MIN, X_MAX,
+    R, P_ATM, CLASSES, WIND_EXP, X_MIN, X_MAX, COMPONENTS, mixture,
     sigmas, windAtHeight, kgm3ToPpm, ppmToKgm3, gasDischarge,
     concentration, contour, centreline, validate, warnings
   };

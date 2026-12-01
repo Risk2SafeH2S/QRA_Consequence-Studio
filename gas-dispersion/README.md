@@ -3,7 +3,14 @@
 A single-page web app for screening calculations of **continuous, passive (neutrally buoyant) gas releases**. It uses the Gaussian plume model with Pasquill-Gifford stability classes and Briggs dispersion coefficients. It runs entirely in the browser: there is no server, no build step and no external libraries.
 
 ## Features
-- **Materials:** presets for methane, natural gas, ethane, propane, hydrogen, H₂S, ammonia, CO, chlorine, plus a custom gas.
+- **Pure components (27):** C1–C10 paraffins, olefins and light ends (ethylene, propylene, 1-butene, 1,3-butadiene, acetylene, benzene vapour), hydrogen, CO, H₂S, NH₃, Cl₂, SO₂, and the inerts N₂, CO₂ and water vapour.
+- **Gas mixtures:** enter a composition in mol %. It is normalised to 100 % automatically. The app then calculates:
+  - **MW** as the mole-fraction average.
+  - **γ** from the mole-averaged ideal-gas Cp.
+  - **Mixture LFL** using Le Chatelier's rule, with inerts treated as diluents.
+  - **Mixture toxic endpoint** as the concentration at which the first toxic component reaches its own IDLH, i.e. min(IDLHᵢ / yᵢ).
+- **Mixture presets:** lean natural gas, rich associated gas, sour gas (2 % H₂S), LPG, refinery fuel gas, and cracked gas / light ends. These are generic compositions; replace them with your project data.
+- **Custom gas:** enter MW, LFL and toxic endpoint directly.
 - **Source term:** enter a release rate (kg/s) directly, or calculate it from pressure and hole size (choked or subsonic orifice flow).
 - **Weather:** wind speed, stability A–F, rural or urban terrain, ambient temperature.
 - **Geometry:** release height and receptor height (for example 0 m for the ground centreline, or the height of an HVAC intake).
@@ -38,6 +45,7 @@ To run it locally, open `index.html` in a browser.
 - **Wind speed:** releases at or below 10 m use the 10 m wind. Releases above 10 m use a power-law wind profile (EPA ISC3 exponents).
 - **Orifice flow:** ideal-gas flow for choked and subsonic conditions (Crowl & Louvar, Ch. 4).
 - **Units:** ppm ↔ mg/m³ conversion at ambient temperature and 1 atm.
+- **Mixtures:** the mixture LFL uses Le Chatelier's rule. This is a screening approximation: it treats inerts purely as diluents and can be non-conservative for mixtures rich in hydrogen or inerts. Component data are typical literature values (LFL in air at 25 °C, ideal-gas Cp at 25 °C, NIOSH IDLH); verify them against project data sheets.
 
 ## Limitations
 These are screening results only. The model does **not** cover:

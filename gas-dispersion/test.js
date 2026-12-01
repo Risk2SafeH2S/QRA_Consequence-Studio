@@ -48,5 +48,24 @@ const errs = D.validate({ Q: NaN, H: -1, u10: 0.5, MW: 16, T: 298, z: 0, stab: '
 console.log((errs.length === 4 ? 'PASS ' : 'FAIL ') + 'validation messages: ' + errs.length);
 if (errs.length !== 4) fails++;
 
+// 8. Mixtures
+let m = D.mixture([{ id: 'methane', frac: 1 }]);
+near('Pure methane MW', m.mw, 16.043, 1e-9);
+near('Pure methane LFL', m.lfl, 5.0, 1e-9);
+near('Pure methane gamma (Cp 35.7)', m.gamma, 35.7 / (35.7 - 8.314), 1e-9);
+// Le Chatelier 50/50 methane/propane: 1/(0.5/5 + 0.5/2.1) = 2.9577
+m = D.mixture([{ id: 'methane', frac: 50 }, { id: 'propane', frac: 50 }]);
+near('Le Chatelier CH4/C3H8 50/50', m.lfl, 1 / (0.5 / 5 + 0.5 / 2.1), 1e-9);
+// Inert dilution: 50 % N2 + 50 % CH4 -> 5/0.5 = 10 vol %
+m = D.mixture([{ id: 'methane', frac: 0.5 }, { id: 'nitrogen', frac: 0.5 }]);
+near('CH4 diluted 50 % N2', m.lfl, 10, 1e-9);
+// Toxic: 2 mol % H2S -> mixture endpoint 100/0.02 = 5000 ppm
+m = D.mixture([{ id: 'methane', frac: 98 }, { id: 'h2s', frac: 2 }]);
+near('Sour gas toxic endpoint', m.tox, 5000, 1e-9);
+// Not flammable when heavily diluted
+m = D.mixture([{ id: 'methane', frac: 0.04 }, { id: 'nitrogen', frac: 0.96 }]);
+console.log((m.lfl === null ? 'PASS ' : 'FAIL ') + '4 % CH4 in N2 reported non-flammable'); if (m.lfl !== null) fails++;
+console.log((D.mixture([]) === null ? 'PASS ' : 'FAIL ') + 'empty mixture returns null'); if (D.mixture([]) !== null) fails++;
+
 console.log(fails ? '\n' + fails + ' test(s) FAILED' : '\nAll tests passed');
 process.exit(fails ? 1 : 0);
